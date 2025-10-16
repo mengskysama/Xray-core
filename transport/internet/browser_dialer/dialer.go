@@ -9,10 +9,10 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/gorilla/websocket"
 	"github.com/xtls/xray-core/common/errors"
 	"github.com/xtls/xray-core/common/platform"
 	"github.com/xtls/xray-core/common/uuid"
+	ws "github.com/xtls/xray-core/transport/internet/ws"
 )
 
 //go:embed dialer.html
@@ -24,9 +24,9 @@ type task struct {
 	Extra  any    `json:"extra,omitempty"`
 }
 
-var conns chan *websocket.Conn
+var conns chan *ws.Conn
 
-var upgrader = &websocket.Upgrader{
+var upgrader = &ws.Upgrader{
 	ReadBufferSize:   0,
 	WriteBufferSize:  0,
 	HandshakeTimeout: time.Second * 4,
@@ -41,7 +41,7 @@ func init() {
 		token := uuid.New()
 		csrfToken := token.String()
 		webpage = bytes.ReplaceAll(webpage, []byte("csrfToken"), []byte(csrfToken))
-		conns = make(chan *websocket.Conn, 256)
+		conns = make(chan *ws.Conn, 256)
 		go http.ListenAndServe(addr, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.URL.Path == "/websocket" {
 				if r.URL.Query().Get("token") == csrfToken {
@@ -66,7 +66,7 @@ type webSocketExtra struct {
 	Protocol string `json:"protocol,omitempty"`
 }
 
-func DialWS(uri string, ed []byte) (*websocket.Conn, error) {
+func DialWS(uri string, ed []byte) (*ws.Conn, error) {
 	task := task{
 		Method: "WS",
 		URL:    uri,
@@ -107,7 +107,7 @@ func httpExtraFromHeaders(headers http.Header) *httpExtra {
 	return &extra
 }
 
-func DialGet(uri string, headers http.Header) (*websocket.Conn, error) {
+func DialGet(uri string, headers http.Header) (*ws.Conn, error) {
 	task := task{
 		Method: "GET",
 		URL:    uri,
@@ -129,7 +129,7 @@ func DialPost(uri string, headers http.Header, payload []byte) error {
 		return err
 	}
 
-	err = conn.WriteMessage(websocket.BinaryMessage, payload)
+	err = conn.WriteMessage(ws.BinaryMessage, payload)
 	if err != nil {
 		return err
 	}
@@ -143,16 +143,16 @@ func DialPost(uri string, headers http.Header, payload []byte) error {
 	return nil
 }
 
-func dialTask(task task) (*websocket.Conn, error) {
+func dialTask(task task) (*ws.Conn, error) {
 	data, err := json.Marshal(task)
 	if err != nil {
 		return nil, err
 	}
 
-	var conn *websocket.Conn
+	var conn *ws.Conn
 	for {
 		conn = <-conns
-		if conn.WriteMessage(websocket.TextMessage, data) != nil {
+		if conn.WriteMessage(ws.TextMessage, data) != nil {
 			conn.Close()
 		} else {
 			break
@@ -166,7 +166,7 @@ func dialTask(task task) (*websocket.Conn, error) {
 	return conn, nil
 }
 
-func CheckOK(conn *websocket.Conn) error {
+func CheckOK(conn *ws.Conn) error {
 	if _, p, err := conn.ReadMessage(); err != nil {
 		conn.Close()
 		return err

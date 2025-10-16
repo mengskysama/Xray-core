@@ -5,10 +5,10 @@ import (
 	"net"
 	"time"
 
-	"github.com/gorilla/websocket"
 	"github.com/xtls/xray-core/common/buf"
 	"github.com/xtls/xray-core/common/errors"
 	"github.com/xtls/xray-core/common/serial"
+	ws "github.com/xtls/xray-core/transport/internet/ws"
 )
 
 var _ buf.Writer = (*connection)(nil)
@@ -17,17 +17,17 @@ var _ buf.Writer = (*connection)(nil)
 // remoteAddr is used to pass "virtual" remote IP addresses in X-Forwarded-For.
 // so we shouldn't directly read it form conn.
 type connection struct {
-	conn       *websocket.Conn
+	conn       *ws.Conn
 	reader     io.Reader
 	remoteAddr net.Addr
 }
 
-func NewConnection(conn *websocket.Conn, remoteAddr net.Addr, extraReader io.Reader, heartbeatPeriod uint32) *connection {
+func NewConnection(conn *ws.Conn, remoteAddr net.Addr, extraReader io.Reader, heartbeatPeriod uint32) *connection {
 	if heartbeatPeriod != 0 {
 		go func() {
 			for {
 				time.Sleep(time.Duration(heartbeatPeriod) * time.Second)
-				if err := conn.WriteControl(websocket.PingMessage, []byte{}, time.Time{}); err != nil {
+				if err := conn.WriteControl(ws.PingMessage, []byte{}, time.Time{}); err != nil {
 					break
 				}
 			}
@@ -73,7 +73,7 @@ func (c *connection) getReader() (io.Reader, error) {
 
 // Write implements io.Writer.
 func (c *connection) Write(b []byte) (int, error) {
-	if err := c.conn.WriteMessage(websocket.BinaryMessage, b); err != nil {
+	if err := c.conn.WriteMessage(ws.BinaryMessage, b); err != nil {
 		return 0, err
 	}
 	return len(b), nil
@@ -88,7 +88,7 @@ func (c *connection) WriteMultiBuffer(mb buf.MultiBuffer) error {
 
 func (c *connection) Close() error {
 	var errs []interface{}
-	if err := c.conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""), time.Now().Add(time.Second*5)); err != nil {
+	if err := c.conn.WriteControl(ws.CloseMessage, ws.FormatCloseMessage(ws.CloseNormalClosure, ""), time.Now().Add(time.Second*5)); err != nil {
 		errs = append(errs, err)
 	}
 	if err := c.conn.Close(); err != nil {
